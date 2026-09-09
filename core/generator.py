@@ -3,12 +3,12 @@ import string
 
 class PasswordGenerator:
     """
-    Responsable únicamente de generar contraseñas criptográficamente seguras
-    basadas en reglas específicas.
+    Responsible only for generating cryptographically secure passwords
+    based on specific rules.
     """
     
     def __init__(self):
-        # Avaliable character sets
+        # Available character sets
         self.upper = string.ascii_uppercase
         self.lower = string.ascii_lowercase
         self.numbers = string.digits
@@ -53,11 +53,11 @@ class PasswordGenerator:
 
 
 
-# === Prueba de funcionamiento (Simulando lo que haría la Interfaz Gráfica) ===
+# === Functional test (simulating the graphical interface) ===
 if __name__ == "__main__":
     generador = PasswordGenerator()
     
-    # Simulamos que el usuario marcó los checkboxes en la UI
+    # Simulate the user selecting the checkboxes in the UI
     clave = generador.generate(
         length=20,
         use_upper=True,
