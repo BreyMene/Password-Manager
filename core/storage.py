@@ -8,7 +8,7 @@ class VaultStorage:
     It wraps the encrypted payload in a JSON envelope to store metadata.
     """
     
-    def __init__(self, filepath: str = "my_passwords.vault"):
+    def __init__(self, filepath: str = "passwords.vault"):
         self.filepath = filepath
 
     def vault_exists(self) -> bool:
