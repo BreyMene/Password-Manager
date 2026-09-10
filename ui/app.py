@@ -2,11 +2,10 @@ import sys
 import os
 from tkinter import messagebox
 
-# Esto le dice a Python: "Añade la carpeta padre a los lugares donde buscas archivos"
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import customtkinter as ctk
-from main import PasswordManagerApp 
+from main import PasswordManagerApp
 
 MIN_PASSWORD_LENGTH = 4
 MAX_PASSWORD_LENGTH = 30
@@ -14,176 +13,356 @@ SCIENTIFIC_NOTATION_LIMIT = 100_000_000_000_000
 IDLE_TIMEOUT_MS = 5 * 60 * 1000
 MASKED_PASSWORD = "••••••••"
 
+COLORS = {
+    "canvas": "#0B1220",
+    "sidebar": "#101A2B",
+    "panel": "#162338",
+    "panel_light": "#1D2D46",
+    "border": "#293D5B",
+    "text": "#F3F7FC",
+    "muted": "#91A4BF",
+    "accent": "#35C7B5",
+    "accent_hover": "#28A999",
+    "danger": "#D85C69",
+    "warning": "#E7A95B",
+}
+
 
 def formatear_combinaciones(combinaciones: int) -> str:
-    """Formatea cantidades grandes para que el texto siga siendo legible."""
     if combinaciones > SCIENTIFIC_NOTATION_LIMIT:
         mantisa, exponente = f"{combinaciones:.2e}".split("e")
         return f"{mantisa.replace('.', ',')} × 10^{int(exponente)}"
-
     return f"{combinaciones:,}".replace(",", ".")
 
 
-# Configuración básica de la ventana
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
+
 
 class GestorUI(ctk.CTk):
     def __init__(self):
         super().__init__()
-        
-        self.title("Mi Gestor de Contraseñas Seguro")
-        self.geometry("400x300")
-        
-        self.app_core = None 
+        self.title("Vaultline · Gestor de contraseñas")
+        self.geometry("1100x720")
+        self.minsize(920, 620)
+        self.configure(fg_color=COLORS["canvas"])
+
+        self.app_core = None
         self._idle_timer_id = None
+        self.idle_timeout_ms = IDLE_TIMEOUT_MS
+        self.idle_timeout_minutes = 5
+        self.archivo_boveda = "passwords.vault"
+        self.es_primera_vez = not os.path.exists(self.archivo_boveda)
         self.bind_all("<Key>", self.registrar_actividad, add="+")
         self.bind_all("<Motion>", self.registrar_actividad, add="+")
         self.bind_all("<Button>", self.registrar_actividad, add="+")
-        
-        # Verificamos si el archivo de la bóveda ya existe en el disco duro
-        self.archivo_boveda = "passwords.vault"
-        self.es_primera_vez = not os.path.exists(self.archivo_boveda)
-        
         self.mostrar_pantalla_login()
 
+    def crear_label(self, parent, text, size=13, weight="normal", color=None):
+        return ctk.CTkLabel(
+            parent,
+            text=text,
+            text_color=color or COLORS["text"],
+            font=("Segoe UI", size, weight),
+        )
+
     def mostrar_pantalla_login(self):
-        """Construye y muestra la pantalla adaptada si es nuevo o ya tiene bóveda."""
-        self.login_frame = ctk.CTkFrame(self)
-        self.login_frame.pack(pady=40, padx=40, fill="both", expand=True)
+        self.geometry("520x560")
+        self.login_frame = ctk.CTkFrame(self, fg_color=COLORS["canvas"])
+        self.login_frame.pack(fill="both", expand=True)
 
-        # Si es la primera vez, el texto será diferente
-        if self.es_primera_vez:
-            texto_titulo = "Bienvenido. Crea tu Bóveda"
-            texto_boton = "Establecer Contraseña"
-        else:
-            texto_titulo = "Bóveda Bloqueada"
-            texto_boton = "Desbloquear"
+        tarjeta = ctk.CTkFrame(self.login_frame, fg_color=COLORS["panel"], corner_radius=18)
+        tarjeta.place(relx=0.5, rely=0.5, anchor="center", relwidth=0.82, relheight=0.72)
 
-        titulo = ctk.CTkLabel(self.login_frame, text=texto_titulo, font=("Arial", 20, "bold"))
-        titulo.pack(pady=20)
+        marca = self.crear_label(tarjeta, "V", 30, "bold", COLORS["accent"])
+        marca.pack(pady=(36, 4))
+        self.crear_label(tarjeta, "VAULTLINE", 18, "bold").pack()
+        self.crear_label(tarjeta, "Tu bóveda personal, bajo tu control.", 12, color=COLORS["muted"]).pack(pady=(5, 28))
 
-        self.entry_clave = ctk.CTkEntry(self.login_frame, placeholder_text="Contraseña Maestra", show="*")
-        self.entry_clave.pack(pady=10, padx=20, fill="x")
+        titulo = "Crea tu bóveda" if self.es_primera_vez else "Desbloquea tu bóveda"
+        boton = "Establecer contraseña" if self.es_primera_vez else "Desbloquear bóveda"
+        self.crear_label(tarjeta, titulo, 20, "bold").pack(pady=(0, 15))
 
-        self.label_error = ctk.CTkLabel(self.login_frame, text="", text_color="red")
-        self.label_error.pack()
-
-        btn_desbloquear = ctk.CTkButton(self.login_frame, text=texto_boton, command=self.intentar_desbloqueo)
-        btn_desbloquear.pack(pady=20)
+        self.entry_clave = ctk.CTkEntry(
+            tarjeta,
+            placeholder_text="Contraseña maestra",
+            show="•",
+            height=42,
+            corner_radius=8,
+        )
+        self.entry_clave.pack(fill="x", padx=42)
+        self.entry_clave.bind("<Return>", lambda _: self.intentar_desbloqueo())
+        self.label_error = self.crear_label(tarjeta, "", 12, color=COLORS["danger"])
+        self.label_error.pack(pady=(10, 0))
+        ctk.CTkButton(
+            tarjeta,
+            text=boton,
+            command=self.intentar_desbloqueo,
+            height=42,
+            corner_radius=8,
+            fg_color=COLORS["accent"],
+            hover_color=COLORS["accent_hover"],
+            text_color="#07121B",
+            font=("Segoe UI", 13, "bold"),
+        ).pack(fill="x", padx=42, pady=(20, 12))
 
     def intentar_desbloqueo(self):
-        """Captura la clave, intenta abrir (o crear) la bóveda."""
         clave_ingresada = self.entry_clave.get()
-        
         if not clave_ingresada:
-            self.label_error.configure(text="Por favor, escribe una contraseña.")
+            self.label_error.configure(text="Escribe una contraseña para continuar.")
             return
-
         try:
-            # Aquí llamamos a main.py. Si la clave es mala, main.py nos lanzará un ValueError
             self.app_core = PasswordManagerApp(clave_ingresada)
+            self.idle_timeout_minutes = int(self.app_core.get_setting("idle_timeout_minutes", 5))
+            self.idle_timeout_ms = self.idle_timeout_minutes * 60 * 1000
             self.es_primera_vez = False
-            
             self.login_frame.destroy()
             self.mostrar_pantalla_principal()
-            
         except ValueError as error_personalizado:
-            # Capturamos el error exacto que programamos en main.py y lo mostramos
-            if self.label_error.winfo_exists():
-                self.label_error.configure(text=str(error_personalizado))
-                self.entry_clave.delete(0, 'end')
-                
-        except Exception as e:
-            # Por si falla otra cosa (por ejemplo, archivo corrupto)
-            if self.label_error.winfo_exists():
-                self.label_error.configure(text="Error fatal al leer la bóveda.")
+            self.label_error.configure(text=str(error_personalizado))
+            self.entry_clave.delete(0, "end")
+        except Exception:
+            self.label_error.configure(text="No se pudo leer la bóveda.")
 
     def mostrar_pantalla_principal(self):
-            """Construye el dashboard con el formulario dinámico y la lista de cuentas."""
-            self.geometry("800x650") 
-            
-            self.main_frame = ctk.CTkFrame(self)
-            self.main_frame.pack(pady=10, padx=20, fill="both", expand=True)
-            
-            titulo = ctk.CTkLabel(self.main_frame, text="Gestor de Contraseñas Seguras", font=("Arial", 22, "bold"))
-            titulo.pack(pady=10)
+        self.geometry("1100x720")
+        self.main_frame = ctk.CTkFrame(self, fg_color=COLORS["canvas"])
+        self.main_frame.pack(fill="both", expand=True)
 
-            # --- SECCIÓN 1: FORMULARIO DE CREACIÓN ---
-            form_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
-            form_frame.pack(fill="x", padx=10, pady=5)
+        self.sidebar = ctk.CTkFrame(self.main_frame, width=230, fg_color=COLORS["sidebar"], corner_radius=0)
+        self.sidebar.pack(side="left", fill="y")
+        self.sidebar.pack_propagate(False)
+        self.crear_label(self.sidebar, "V", 32, "bold", COLORS["accent"]).pack(anchor="w", padx=28, pady=(28, 0))
+        self.crear_label(self.sidebar, "VAULTLINE", 16, "bold").pack(anchor="w", padx=30, pady=(0, 34))
+        self.crear_label(self.sidebar, "ESPACIO DE TRABAJO", 10, "bold", COLORS["muted"]).pack(anchor="w", padx=25, pady=(0, 10))
 
-            # Entradas de texto (Sitio y Usuario)
-            self.entry_sitio = ctk.CTkEntry(form_frame, placeholder_text="Sitio Web (ej. GitHub)")
-            self.entry_sitio.grid(row=0, column=0, padx=5, pady=5, sticky="ew")
-            
-            self.entry_usuario = ctk.CTkEntry(form_frame, placeholder_text="Usuario o Email")
-            self.entry_usuario.grid(row=0, column=1, padx=5, pady=5, sticky="ew")
-            form_frame.columnconfigure(0, weight=1)
-            form_frame.columnconfigure(1, weight=1)
+        self.btn_boveda = self.crear_boton_nav("▦   Bóveda", self.mostrar_vista_boveda)
+        self.btn_creador = self.crear_boton_nav("✦   Crear contraseña", self.mostrar_vista_creador)
+        self.btn_configuracion = self.crear_boton_nav("⚙   Configuración", self.mostrar_vista_configuracion)
+        self.btn_boveda.pack(fill="x", padx=14, pady=3)
+        self.btn_creador.pack(fill="x", padx=14, pady=3)
+        self.btn_configuracion.pack(fill="x", padx=14, pady=3)
+        ctk.CTkFrame(self.sidebar, height=2, fg_color=COLORS["border"]).pack(fill="x", padx=25, pady=28)
+        self.crear_label(self.sidebar, "SESIÓN", 10, "bold", COLORS["muted"]).pack(anchor="w", padx=25, pady=(0, 10))
+        ctk.CTkButton(self.sidebar, text="↪   Bloquear ahora", command=self.bloquear_por_inactividad, height=38, anchor="w", fg_color="transparent", hover_color=COLORS["panel_light"], text_color=COLORS["muted"]).pack(fill="x", padx=14)
+        ctk.CTkButton(self.sidebar, text="×   Salir", command=self.destroy, height=38, anchor="w", fg_color="transparent", hover_color="#42202A", text_color=COLORS["danger"]).pack(fill="x", padx=14, pady=3)
+        self.lbl_timeout_sidebar = self.crear_label(self.sidebar, f"Bloqueo automático · {self.idle_timeout_minutes} min", 10, color=COLORS["muted"])
+        self.lbl_timeout_sidebar.pack(side="bottom", anchor="w", padx=25, pady=25)
 
-            # Variables de control dinámico
-            self.var_length = ctk.IntVar(value=16)
-            self.var_upper = ctk.BooleanVar(value=True)
-            self.var_lower = ctk.BooleanVar(value=True)
-            self.var_numbers = ctk.BooleanVar(value=True)
-            self.var_symbols = ctk.BooleanVar(value=True)
+        self.content_frame = ctk.CTkFrame(self.main_frame, fg_color=COLORS["canvas"], corner_radius=0)
+        self.content_frame.pack(side="left", fill="both", expand=True, padx=36, pady=28)
+        self.mostrar_vista_boveda()
+        self.iniciar_temporizador_inactividad()
 
-            # Controles (Checkboxes y Slider)
-            controls_frame = ctk.CTkFrame(self.main_frame)
-            controls_frame.pack(fill="x", padx=10, pady=5)
+    def crear_boton_nav(self, texto, comando):
+        return ctk.CTkButton(self.sidebar, text=texto, command=comando, height=42, anchor="w", corner_radius=8, fg_color="transparent", hover_color=COLORS["panel_light"], text_color=COLORS["muted"], font=("Segoe UI", 13, "bold"))
 
-            ctk.CTkCheckBox(controls_frame, text="ABC", variable=self.var_upper, command=self.actualizar_combinaciones).pack(side="left", padx=10, pady=10)
-            ctk.CTkCheckBox(controls_frame, text="abc", variable=self.var_lower, command=self.actualizar_combinaciones).pack(side="left", padx=10)
-            ctk.CTkCheckBox(controls_frame, text="123", variable=self.var_numbers, command=self.actualizar_combinaciones).pack(side="left", padx=10)
-            ctk.CTkCheckBox(controls_frame, text="#$%", variable=self.var_symbols, command=self.actualizar_combinaciones).pack(side="left", padx=10)
+    def limpiar_vista(self):
+        for widget in self.content_frame.winfo_children():
+            widget.destroy()
 
-            self.lbl_length = ctk.CTkLabel(controls_frame, text="Longitud: 16")
-            self.lbl_length.pack(side="left", padx=(20, 5))
-            
-            slider_length = ctk.CTkSlider(controls_frame, from_=MIN_PASSWORD_LENGTH, to=MAX_PASSWORD_LENGTH, variable=self.var_length, command=self.actualizar_combinaciones)
-            slider_length.pack(side="left", fill="x", expand=True, padx=10)
+    def activar_nav(self, activo):
+        for boton in (self.btn_boveda, self.btn_creador, self.btn_configuracion):
+            boton.configure(fg_color=COLORS["panel_light"] if boton is activo else "transparent", text_color=COLORS["text"] if boton is activo else COLORS["muted"])
 
-            # El Label dinámico matemático
-            self.lbl_matematica = ctk.CTkLabel(self.main_frame, text="Combinaciones posibles: Calculando...", text_color="#4CAF50", font=("Arial", 12, "bold"))
-            self.lbl_matematica.pack(pady=5)
+    def crear_encabezado(self, etiqueta, titulo, descripcion):
+        encabezado = ctk.CTkFrame(self.content_frame, fg_color="transparent")
+        encabezado.pack(fill="x", pady=(0, 24))
+        self.crear_label(encabezado, etiqueta.upper(), 10, "bold", COLORS["accent"]).pack(anchor="w")
+        self.crear_label(encabezado, titulo, 29, "bold").pack(anchor="w", pady=(4, 2))
+        self.crear_label(encabezado, descripcion, 13, color=COLORS["muted"]).pack(anchor="w")
 
-            # Botón para guardar
-            btn_guardar = ctk.CTkButton(self.main_frame, text="Generar y Guardar", command=self.guardar_nueva_cuenta)
-            btn_guardar.pack(pady=10)
+    def mostrar_vista_configuracion(self):
+        """Shows security and session settings for the unlocked vault."""
+        self.limpiar_vista()
+        self.activar_nav(self.btn_configuracion)
+        self.crear_encabezado("Preferencias", "Configuración", "Ajusta la seguridad de tu sesión y de tu bóveda.")
 
-#-*-*-*-*-*-*-*-*-*-*-*-*-*-Caso Especial Ejercicio 3*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*
+        contenido = ctk.CTkFrame(self.content_frame, fg_color="transparent")
+        contenido.pack(fill="both", expand=True)
 
-            btn_especial = ctk.CTkButton(self.main_frame, text="Generar Caso Especial (Ejercicio 3)", 
-                                        command=self.guardar_caso_especial, 
-                                        fg_color="#E67E22", hover_color="#D35400")
-            btn_especial.pack(pady=5)
+        sesion = ctk.CTkFrame(contenido, fg_color=COLORS["panel"], corner_radius=12)
+        sesion.pack(fill="x", pady=(0, 14))
+        self.crear_label(sesion, "SEGURIDAD DE LA SESIÓN", 10, "bold", COLORS["accent"]).pack(anchor="w", padx=25, pady=(22, 4))
+        self.crear_label(sesion, "Bloqueo automático", 15, "bold").pack(anchor="w", padx=25, pady=(12, 2))
+        self.crear_label(sesion, "Bloquea la bóveda cuando no haya actividad.", 12, color=COLORS["muted"]).pack(anchor="w", padx=25)
+        timeout_row = ctk.CTkFrame(sesion, fg_color="transparent")
+        timeout_row.pack(fill="x", padx=25, pady=(14, 22))
+        self.timeout_var = ctk.StringVar(value=f"{self.idle_timeout_minutes} minutos")
+        ctk.CTkOptionMenu(timeout_row, variable=self.timeout_var, values=["1 minuto", "5 minutos", "10 minutos", "15 minutos", "30 minutos"], width=170, height=36, fg_color=COLORS["panel_light"], button_color=COLORS["accent"], button_hover_color=COLORS["accent_hover"]).pack(side="left")
+        ctk.CTkButton(timeout_row, text="Guardar tiempo", command=self.guardar_timeout, width=135, height=36, fg_color=COLORS["accent"], hover_color=COLORS["accent_hover"], text_color="#07121B").pack(side="left", padx=10)
 
-#-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-
+        clave = ctk.CTkFrame(contenido, fg_color=COLORS["panel"], corner_radius=12)
+        clave.pack(fill="x")
+        self.crear_label(clave, "CONTRASEÑA MAESTRA", 10, "bold", COLORS["accent"]).pack(anchor="w", padx=25, pady=(22, 4))
+        self.crear_label(clave, "Cambiar contraseña maestra", 15, "bold").pack(anchor="w", padx=25, pady=(12, 2))
+        self.crear_label(clave, "La bóveda se volverá a cifrar con la nueva clave.", 12, color=COLORS["muted"]).pack(anchor="w", padx=25, pady=(0, 12))
+        campos_clave = ctk.CTkFrame(clave, fg_color="transparent")
+        campos_clave.pack(fill="x", padx=25)
+        self.entry_nueva_clave = ctk.CTkEntry(campos_clave, placeholder_text="Nueva contraseña · mínimo 8 caracteres", show="•", height=40, fg_color=COLORS["panel_light"], border_color=COLORS["border"])
+        self.entry_nueva_clave.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.entry_confirmar_clave = ctk.CTkEntry(campos_clave, placeholder_text="Repite la nueva contraseña", show="•", height=40, fg_color=COLORS["panel_light"], border_color=COLORS["border"])
+        self.entry_confirmar_clave.pack(side="left", fill="x", expand=True)
+        self.lbl_configuracion = self.crear_label(clave, "", 12, color=COLORS["muted"])
+        self.lbl_configuracion.pack(anchor="w", padx=25, pady=(10, 0))
+        ctk.CTkButton(clave, text="Cambiar contraseña maestra", command=self.cambiar_clave_maestra, height=40, fg_color=COLORS["warning"], hover_color="#C8893E", text_color="#20150A").pack(anchor="w", padx=25, pady=(10, 24))
 
-            # --- SECCIÓN 2: LISTA DE CUENTAS ---
-            busqueda_frame = ctk.CTkFrame(self.main_frame, fg_color="transparent")
-            busqueda_frame.pack(fill="x", padx=10, pady=(8, 0))
-            ctk.CTkLabel(busqueda_frame, text="Buscar:").pack(side="left", padx=(0, 8))
-            self.var_busqueda = ctk.StringVar()
-            self.var_busqueda.trace_add("write", lambda *_: self.refrescar_lista_cuentas())
-            ctk.CTkEntry(
-                busqueda_frame,
-                textvariable=self.var_busqueda,
-                placeholder_text="Sitio o usuario",
-            ).pack(side="left", fill="x", expand=True)
+    def guardar_timeout(self):
+        """Saves and applies the selected inactivity timeout."""
+        minutos = int(self.timeout_var.get().split()[0])
+        self.idle_timeout_minutes = minutos
+        self.idle_timeout_ms = minutos * 60 * 1000
+        self.app_core.save_setting("idle_timeout_minutes", minutos)
+        self.lbl_timeout_sidebar.configure(text=f"Bloqueo automático · {minutos} min")
+        self.iniciar_temporizador_inactividad()
+        self.lbl_configuracion.configure(text="Tiempo de bloqueo actualizado.", text_color=COLORS["accent"])
 
-            self.scroll_frame = ctk.CTkScrollableFrame(self.main_frame, label_text="Bóveda")
-            self.scroll_frame.pack(pady=10, padx=10, fill="both", expand=True)
+    def cambiar_clave_maestra(self):
+        """Validates and applies a new master password."""
+        nueva = self.entry_nueva_clave.get()
+        confirmacion = self.entry_confirmar_clave.get()
+        if len(nueva) < 8:
+            self.lbl_configuracion.configure(text="La nueva contraseña debe tener al menos 8 caracteres.", text_color=COLORS["danger"])
+            return
+        if nueva != confirmacion:
+            self.lbl_configuracion.configure(text="Las contraseñas no coinciden.", text_color=COLORS["danger"])
+            return
+        try:
+            self.app_core.change_master_password(nueva)
+            self.entry_nueva_clave.delete(0, "end")
+            self.entry_confirmar_clave.delete(0, "end")
+            self.lbl_configuracion.configure(text="Contraseña maestra actualizada correctamente.", text_color=COLORS["accent"])
+        except Exception:
+            self.lbl_configuracion.configure(text="No se pudo cambiar la contraseña maestra.", text_color=COLORS["danger"])
 
-            # Botón para salir
-            btn_cerrar = ctk.CTkButton(self.main_frame, text="Cerrar Bóveda (Salir)", command=self.destroy, fg_color="#C62828", hover_color="#b71c1c")
-            btn_cerrar.pack(side="bottom", pady=10)
+    def mostrar_vista_boveda(self):
+        self.limpiar_vista()
+        self.activar_nav(self.btn_boveda)
+        self.crear_encabezado("Resumen", "Tu bóveda", "Administra tus accesos guardados desde un solo lugar.")
 
-            # Primera carga de la lista y del cálculo matemático
-            self.actualizar_combinaciones()
-            self.refrescar_lista_cuentas()
-            self.iniciar_temporizador_inactividad()
+        cuentas = self.app_core.vault_data.get("accounts", [])
+        resumen = ctk.CTkFrame(self.content_frame, fg_color="transparent")
+        resumen.pack(fill="x", pady=(0, 20))
+        self.crear_label(resumen, f"{len(cuentas)} cuentas guardadas", 13, "bold", COLORS["muted"]).pack(anchor="w")
+
+        barra = ctk.CTkFrame(self.content_frame, fg_color=COLORS["panel"], corner_radius=10)
+        barra.pack(fill="x", pady=(0, 12))
+        self.var_busqueda = ctk.StringVar()
+        self.var_busqueda.trace_add("write", lambda *_: self.refrescar_lista_cuentas())
+        ctk.CTkLabel(barra, text="⌕", font=("Segoe UI", 21), text_color=COLORS["muted"]).pack(side="left", padx=(15, 0))
+        ctk.CTkEntry(barra, textvariable=self.var_busqueda, placeholder_text="Buscar por sitio o usuario", border_width=0, fg_color="transparent", height=42).pack(side="left", fill="x", expand=True, padx=6)
+        ctk.CTkButton(barra, text="＋  Nueva contraseña", command=self.mostrar_vista_creador, width=165, height=34, corner_radius=7, fg_color=COLORS["accent"], hover_color=COLORS["accent_hover"], text_color="#07121B", font=("Segoe UI", 12, "bold")).pack(side="right", padx=7)
+
+        self.scroll_frame = ctk.CTkScrollableFrame(self.content_frame, label_text="Tus cuentas", fg_color="transparent", corner_radius=0)
+        self.scroll_frame.pack(fill="both", expand=True)
+        self.refrescar_lista_cuentas()
+
+    def mostrar_vista_creador(self):
+        self.limpiar_vista()
+        self.activar_nav(self.btn_creador)
+        self.modo_especial = False
+        self.crear_encabezado("Generador", "Crea una contraseña fuerte", "Configura las reglas y guárdala directamente en tu bóveda.")
+
+        cuerpo = ctk.CTkFrame(self.content_frame, fg_color="transparent")
+        cuerpo.pack(fill="both", expand=True)
+        formulario = ctk.CTkFrame(cuerpo, fg_color=COLORS["panel"], corner_radius=12)
+        formulario.pack(side="left", fill="both", expand=True, padx=(0, 12))
+        self.crear_label(formulario, "DETALLES DE LA CUENTA", 10, "bold", COLORS["muted"]).pack(anchor="w", padx=25, pady=(25, 18))
+        self.crear_label(formulario, "Sitio web", 12, "bold").pack(anchor="w", padx=25, pady=(0, 4))
+        self.entry_sitio = ctk.CTkEntry(formulario, placeholder_text="Ej. github.com", height=42, corner_radius=8, border_width=1, border_color=COLORS["border"], fg_color=COLORS["panel_light"])
+        self.entry_sitio.pack(fill="x", padx=25, pady=5)
+        self.entry_sitio.bind("<Return>", lambda _: self.ejecutar_generacion())
+        self.entry_sitio.bind("<KeyRelease>", self.actualizar_estado_generador)
+        self.crear_label(formulario, "Usuario o email", 12, "bold").pack(anchor="w", padx=25, pady=(12, 4))
+        self.entry_usuario = ctk.CTkEntry(formulario, placeholder_text="Ej. nombre@correo.com", height=42, corner_radius=8, border_width=1, border_color=COLORS["border"], fg_color=COLORS["panel_light"])
+        self.entry_usuario.pack(fill="x", padx=25, pady=5)
+        self.entry_usuario.bind("<Return>", lambda _: self.ejecutar_generacion())
+        self.entry_usuario.bind("<KeyRelease>", self.actualizar_estado_generador)
+        self.crear_label(formulario, "TIPOS DE CARACTERES", 10, "bold", COLORS["muted"]).pack(anchor="w", padx=25, pady=(25, 8))
+        opciones = ctk.CTkFrame(formulario, fg_color="transparent")
+        opciones.pack(fill="x", padx=20)
+        self.var_upper = ctk.BooleanVar(value=True)
+        self.var_lower = ctk.BooleanVar(value=True)
+        self.var_numbers = ctk.BooleanVar(value=True)
+        self.var_symbols = ctk.BooleanVar(value=True)
+        self.controles_generador = []
+        for indice, (texto, variable) in enumerate((("Mayúsculas", self.var_upper), ("Minúsculas", self.var_lower), ("Números", self.var_numbers), ("Símbolos", self.var_symbols))):
+            control = ctk.CTkCheckBox(opciones, text=texto, variable=variable, command=self.actualizar_combinaciones)
+            control.grid(row=indice // 2, column=indice % 2, sticky="w", padx=5, pady=5)
+            self.controles_generador.append(control)
+        opciones.columnconfigure(0, weight=1)
+        opciones.columnconfigure(1, weight=1)
+        self.crear_label(formulario, "LONGITUD", 10, "bold", COLORS["muted"]).pack(anchor="w", padx=25, pady=(22, 4))
+        self.var_length = ctk.IntVar(value=16)
+        self.lbl_length = self.crear_label(formulario, "16 caracteres", 13, "bold", COLORS["accent"])
+        self.lbl_length.pack(anchor="e", padx=25)
+        self.slider_length = ctk.CTkSlider(formulario, from_=MIN_PASSWORD_LENGTH, to=MAX_PASSWORD_LENGTH, variable=self.var_length, command=self.actualizar_combinaciones, progress_color=COLORS["accent"], button_color=COLORS["accent"], button_hover_color=COLORS["accent_hover"])
+        self.slider_length.pack(fill="x", padx=25, pady=(5, 22))
+        self.lbl_matematica = self.crear_label(formulario, "Completa los datos para continuar. ", 12, color=COLORS["muted"])
+        self.lbl_matematica.pack(anchor="w", padx=25, pady=(0, 20))
+        ayuda = ctk.CTkFrame(cuerpo, width=245, fg_color=COLORS["panel_light"], corner_radius=12)
+        ayuda.pack(side="right", fill="y")
+        ayuda.pack_propagate(False)
+        self.crear_label(ayuda, "ACCIÓN", 10, "bold", COLORS["accent"]).pack(anchor="w", padx=22, pady=(25, 12))
+        self.btn_guardar = ctk.CTkButton(ayuda, text="Crear contraseña", command=self.ejecutar_generacion, height=42, corner_radius=8, fg_color=COLORS["accent"], hover_color=COLORS["accent_hover"], text_color="#07121B", font=("Segoe UI", 13, "bold"))
+        self.btn_guardar.pack(fill="x", padx=22, pady=(0, 18))
+        self.crear_label(ayuda, "COMBINACIONES POSIBLES", 10, "bold", COLORS["muted"]).pack(anchor="w", padx=22, pady=(0, 5))
+        self.lbl_combinaciones_panel = ctk.CTkLabel(ayuda, text="Calculando...", text_color=COLORS["accent"], font=("Segoe UI", 16, "bold"), wraplength=195, justify="left")
+        self.lbl_combinaciones_panel.pack(anchor="w", padx=22, pady=(0, 18))
+        ctk.CTkFrame(ayuda, height=1, fg_color=COLORS["border"]).pack(fill="x", padx=22, pady=(0, 18))
+        self.crear_label(ayuda, "EJERCICIO 3", 10, "bold", COLORS["warning"]).pack(anchor="w", padx=22, pady=(0, 10))
+        ctk.CTkLabel(ayuda, text="Genera una clave especial de 6 caracteres con una letra inicial y al menos un número.", text_color=COLORS["text"], font=("Segoe UI", 13), wraplength=195, justify="left").pack(anchor="w", padx=22, pady=5, fill="x")
+        ctk.CTkLabel(ayuda, text="Al activarlo se bloquean las reglas normales, pero puedes volver cuando quieras.", text_color=COLORS["muted"], font=("Segoe UI", 12), wraplength=195, justify="left").pack(anchor="w", padx=22, pady=(14, 22), fill="x")
+        self.btn_especial = ctk.CTkButton(ayuda, text="Activar Ejercicio 3", command=self.activar_modo_especial, height=42, corner_radius=8, fg_color=COLORS["warning"], hover_color="#C8893E", text_color="#20150A", font=("Segoe UI", 12, "bold"))
+        self.btn_especial.pack(fill="x", padx=22, pady=(0, 22))
+        ctk.CTkFrame(ayuda, height=1, fg_color=COLORS["border"]).pack(fill="x", padx=22, pady=8)
+        self.actualizar_combinaciones()
+        self.actualizar_estado_generador()
+
+    def activar_modo_especial(self):
+        """Activa el modo del ejercicio 3 y bloquea las opciones normales."""
+        self.modo_especial = True
+        for control in self.controles_generador:
+            control.configure(state="disabled")
+        self.slider_length.configure(state="disabled")
+        self.btn_guardar.configure(state="normal", text="Crear contraseña · Ejercicio 3")
+        self.btn_especial.configure(
+            text="Volver al modo normal",
+            command=self.desactivar_modo_especial,
+            fg_color=COLORS["panel_light"],
+            hover_color=COLORS["border"],
+            text_color=COLORS["text"],
+        )
+        self.lbl_matematica.configure(
+            text="Modo Ejercicio 3 activo. Completa sitio y usuario para guardar.",
+            text_color=COLORS["warning"],
+        )
+        self.lbl_combinaciones_panel.configure(text="1.263.204.800", text_color=COLORS["warning"])
+        self.actualizar_estado_generador()
+
+    def ejecutar_generacion(self):
+        """Ejecuta la acción correspondiente al modo actual del generador."""
+        if self.modo_especial:
+            self.guardar_caso_especial()
+        else:
+            self.guardar_nueva_cuenta()
+
+    def desactivar_modo_especial(self):
+        """Restaura los controles normales del generador."""
+        self.modo_especial = False
+        for control in self.controles_generador:
+            control.configure(state="normal")
+        self.slider_length.configure(state="normal")
+        self.btn_guardar.configure(state="normal", text="Crear contraseña")
+        self.btn_especial.configure(
+            text="Activar Ejercicio 3",
+            command=self.activar_modo_especial,
+            fg_color=COLORS["warning"],
+            hover_color="#C8893E",
+            text_color="#20150A",
+        )
+        self.actualizar_combinaciones()
+        self.actualizar_estado_generador()
 
     def registrar_actividad(self, event=None):
         """Reinicia el bloqueo mientras la bóveda está abierta."""
@@ -194,7 +373,7 @@ class GestorUI(ctk.CTk):
         """Programa el bloqueo de la bóveda tras cinco minutos sin actividad."""
         if self._idle_timer_id is not None:
             self.after_cancel(self._idle_timer_id)
-        self._idle_timer_id = self.after(IDLE_TIMEOUT_MS, self.bloquear_por_inactividad)
+        self._idle_timer_id = self.after(self.idle_timeout_ms, self.bloquear_por_inactividad)
 
     def bloquear_por_inactividad(self):
         """Destruye la pantalla y elimina la bóveda descifrada de memoria."""
@@ -220,6 +399,7 @@ class GestorUI(ctk.CTk):
         if self.var_numbers.get(): base += 10
         if self.var_symbols.get(): base += 26
 
+        texto_num = "Sin combinaciones"
         if base == 0:
             texto = "Selecciona al menos un tipo de carácter."
             color = "red"
@@ -232,7 +412,30 @@ class GestorUI(ctk.CTk):
             texto = f"Combinaciones posibles: {texto_num}"
             color = "#4CAF50" # Verde
 
-        self.lbl_matematica.configure(text=texto, text_color=color)
+        if hasattr(self, "lbl_combinaciones_panel"):
+            if not getattr(self, "modo_especial", False):
+                self.lbl_combinaciones_panel.configure(text=texto_num, text_color=color)
+        if hasattr(self, "btn_guardar"):
+            self.actualizar_estado_generador()
+
+    def actualizar_estado_generador(self, event=None):
+        """Activa el botón solo cuando la cuenta tiene los datos mínimos."""
+        sitio_valido = bool(self.entry_sitio.get().strip())
+        usuario_valido = bool(self.entry_usuario.get().strip())
+        configuracion_valida = self.modo_especial or any((
+            self.var_upper.get(),
+            self.var_lower.get(),
+            self.var_numbers.get(),
+            self.var_symbols.get(),
+        ))
+        habilitado = sitio_valido and usuario_valido and configuracion_valida
+        self.btn_guardar.configure(state="normal" if habilitado else "disabled")
+
+    def mostrar_error_generador(self, mensaje, campos=()):
+        """Muestra una validación comprensible y marca los campos afectados."""
+        self.lbl_matematica.configure(text=mensaje, text_color=COLORS["danger"])
+        for nombre, campo in (("sitio", self.entry_sitio), ("usuario", self.entry_usuario)):
+            campo.configure(border_color=COLORS["danger"] if nombre in campos else COLORS["border"])
 
     def guardar_nueva_cuenta(self):
         """Captura los datos, valida y envía la orden a main.py."""
@@ -241,17 +444,21 @@ class GestorUI(ctk.CTk):
         longitud = int(self.var_length.get())
 
         if not MIN_PASSWORD_LENGTH <= longitud <= MAX_PASSWORD_LENGTH:
-            self.lbl_matematica.configure(
-                text=f"Error: la longitud debe estar entre {MIN_PASSWORD_LENGTH} y {MAX_PASSWORD_LENGTH}.",
-                text_color="red",
-            )
+            self.mostrar_error_generador(f"La longitud debe estar entre {MIN_PASSWORD_LENGTH} y {MAX_PASSWORD_LENGTH}.")
             return
 
-        if not sitio or not usuario:
-            self.lbl_matematica.configure(text="Error: Sitio y Usuario son obligatorios.", text_color="red")
+        if not sitio and not usuario:
+            self.mostrar_error_generador("Escribe el sitio web y el usuario para continuar.", ("sitio", "usuario"))
+            return
+        if not sitio:
+            self.mostrar_error_generador("El sitio web es necesario para guardar la cuenta.", ("sitio",))
+            return
+        if not usuario:
+            self.mostrar_error_generador("El usuario o email es necesario para guardar la cuenta.", ("usuario",))
             return
             
         if not (self.var_upper.get() or self.var_lower.get() or self.var_numbers.get() or self.var_symbols.get()):
+            self.mostrar_error_generador("Selecciona al menos un tipo de carácter.")
             return # No hace nada si todo está desmarcado
 
         # Modificamos la función add_account de tu main.py mentalmente para que reciba 
@@ -263,11 +470,9 @@ class GestorUI(ctk.CTk):
             self.entry_sitio.delete(0, 'end')
             self.entry_usuario.delete(0, 'end')
             
-            # Refrescar la lista visual
-            self.refrescar_lista_cuentas()
-            self.lbl_matematica.configure(text="¡Guardado con éxito!", text_color="#4CAF50")
+            self.mostrar_vista_boveda()
         except Exception as e:
-            self.lbl_matematica.configure(text=f"Error al guardar: {e}", text_color="red")
+            self.mostrar_error_generador("No se pudo guardar la contraseña. Revisa los datos e inténtalo de nuevo.")
 
 #-*-*-*-*-*-*-*-*-*-*-*-*-*-Caso Especial Ejercicio 3*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*
 
@@ -277,13 +482,11 @@ class GestorUI(ctk.CTk):
             usuario = self.entry_usuario.get()
 
             if not sitio or not usuario:
-                self.lbl_matematica.configure(text="Error: Sitio y Usuario son obligatorios.", text_color="red")
+                campos = tuple(nombre for nombre, valor in (("sitio", sitio), ("usuario", usuario)) if not valor)
+                self.mostrar_error_generador("Completa el sitio web y el usuario para guardar el Ejercicio 3.", campos)
                 return
 
-            # 1. Mostramos la cantidad exacta del ejercicio matemático
-            combinaciones_exactas = 1263204800
-            texto_num = f"{combinaciones_exactas:,}"
-            self.lbl_matematica.configure(text=f"Combinaciones (Ejercicio 3): {texto_num}", text_color="#E67E22")
+            self.lbl_matematica.configure(text="Generando la contraseña del Ejercicio 3...", text_color=COLORS["warning"])
 
             try:
                 # 2. Generamos la clave con el método nuevo que acabamos de crear
@@ -304,10 +507,11 @@ class GestorUI(ctk.CTk):
                 # 4. Limpiamos la interfaz
                 self.entry_sitio.delete(0, 'end')
                 self.entry_usuario.delete(0, 'end')
-                self.refrescar_lista_cuentas()
+                self.desactivar_modo_especial()
+                self.mostrar_vista_boveda()
                 
             except Exception as e:
-                self.lbl_matematica.configure(text=f"Error al guardar: {e}", text_color="red")
+                self.mostrar_error_generador("No se pudo guardar la contraseña especial. Inténtalo de nuevo.")
 
 #-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-
 
@@ -332,16 +536,19 @@ class GestorUI(ctk.CTk):
             ctk.CTkLabel(self.scroll_frame, text=mensaje, text_color="gray").pack(pady=40)
         else:
             for cuenta in cuentas:
-                fila = ctk.CTkFrame(self.scroll_frame)
-                fila.pack(fill="x", pady=2, padx=5)
+                fila = ctk.CTkFrame(self.scroll_frame, fg_color=COLORS["panel"], corner_radius=10)
+                fila.pack(fill="x", pady=5, padx=2)
                 datos = ctk.CTkFrame(fila, fg_color="transparent")
-                datos.pack(side="left", fill="x", expand=True, padx=15, pady=5)
-                info_texto = f"🌐 {cuenta['site']}  |  👤 {cuenta['username']}  |  🔑"
-                ctk.CTkLabel(datos, text=info_texto, font=("Courier", 13)).pack(side="left")
-                password_label = ctk.CTkLabel(datos, text=MASKED_PASSWORD, font=("Courier", 13))
-                password_label.pack(side="left", padx=(5, 0))
-                ojo = ctk.CTkButton(datos, text="👁️", width=38, command=lambda: None)
-                ojo.pack(side="left", padx=(5, 0))
+                datos.pack(side="left", fill="x", expand=True, padx=18, pady=13)
+                self.crear_label(datos, cuenta["site"], 14, "bold").pack(anchor="w")
+                self.crear_label(datos, cuenta["username"], 11, color=COLORS["muted"]).pack(anchor="w", pady=(3, 0))
+                password_row = ctk.CTkFrame(datos, fg_color="transparent")
+                password_row.pack(anchor="w", pady=(8, 0))
+                self.crear_label(password_row, "CONTRASEÑA", 9, "bold", COLORS["muted"]).pack(side="left", padx=(0, 9))
+                password_label = self.crear_label(password_row, MASKED_PASSWORD, 12, "bold", COLORS["accent"])
+                password_label.pack(side="left")
+                ojo = ctk.CTkButton(password_row, text="👁", width=32, height=26, corner_radius=6, fg_color=COLORS["panel_light"], hover_color=COLORS["border"], command=lambda: None)
+                ojo.pack(side="left", padx=(7, 0))
                 ojo.bind(
                     "<ButtonPress-1>",
                     lambda event, label=password_label, password=cuenta["password"]: self.revelar_password(label, password),
@@ -351,26 +558,39 @@ class GestorUI(ctk.CTk):
                     lambda event, label=password_label: self.ocultar_password(label),
                 )
 
+                acciones = ctk.CTkFrame(fila, fg_color="transparent")
+                acciones.pack(side="right", padx=12, pady=12)
                 ctk.CTkButton(
-                    fila,
+                    acciones,
                     text="Copiar",
-                    width=70,
+                    width=78,
+                    height=32,
+                    corner_radius=6,
+                    fg_color=COLORS["accent"],
+                    hover_color=COLORS["accent_hover"],
+                    text_color="#07121B",
                     command=lambda password=cuenta["password"]: self.copiar_al_portapapeles(password),
-                ).pack(side="right", padx=(3, 6), pady=5)
+                ).pack(side="left", padx=3)
                 ctk.CTkButton(
-                    fila,
+                    acciones,
                     text="Editar",
                     width=70,
+                    height=32,
+                    corner_radius=6,
+                    fg_color=COLORS["panel_light"],
+                    hover_color=COLORS["border"],
                     command=lambda account=cuenta: self.editar_cuenta(account),
-                ).pack(side="right", padx=3, pady=5)
+                ).pack(side="left", padx=3)
                 ctk.CTkButton(
-                    fila,
+                    acciones,
                     text="Borrar",
                     width=70,
-                    fg_color="#C62828",
-                    hover_color="#b71c1c",
+                    height=32,
+                    corner_radius=6,
+                    fg_color=COLORS["danger"],
+                    hover_color="#B94756",
                     command=lambda account_id=cuenta["id"]: self.borrar_cuenta(account_id),
-                ).pack(side="right", padx=3, pady=5)
+                ).pack(side="left", padx=3)
 
     def revelar_password(self, etiqueta, password: str):
         """Muestra una contraseña solo mientras se mantiene pulsado el ojo."""
@@ -381,30 +601,64 @@ class GestorUI(ctk.CTk):
         etiqueta.configure(text=MASKED_PASSWORD)
 
     def editar_cuenta(self, cuenta: dict):
-        """Requests new site and username values and saves the account."""
-        nuevo_sitio = ctk.CTkInputDialog(
-            text=f"Sitio web:\n(deja el valor actual: {cuenta['site']})",
-            title="Editar cuenta",
-        ).get_input()
-        if nuevo_sitio is None:
+        """Opens the full-page account editor."""
+        self.limpiar_vista()
+        self.activar_nav(self.btn_boveda)
+        self.crear_encabezado("Cuenta", "Editar acceso", "Actualiza los datos de esta cuenta desde una vista segura.")
+
+        editor = ctk.CTkFrame(self.content_frame, fg_color=COLORS["panel"], corner_radius=12)
+        editor.pack(fill="x", padx=8, pady=4)
+        self.crear_label(editor, "DATOS DE LA CUENTA", 10, "bold", COLORS["accent"]).pack(anchor="w", padx=28, pady=(26, 18))
+
+        self.crear_label(editor, "Sitio web", 12, "bold").pack(anchor="w", padx=28, pady=(0, 4))
+        self.edit_site = ctk.CTkEntry(editor, height=42, corner_radius=8, fg_color=COLORS["panel_light"], border_color=COLORS["border"])
+        self.edit_site.insert(0, cuenta["site"])
+        self.edit_site.pack(fill="x", padx=28, pady=(0, 16))
+
+        self.crear_label(editor, "Usuario o email", 12, "bold").pack(anchor="w", padx=28, pady=(0, 4))
+        self.edit_username = ctk.CTkEntry(editor, height=42, corner_radius=8, fg_color=COLORS["panel_light"], border_color=COLORS["border"])
+        self.edit_username.insert(0, cuenta["username"])
+        self.edit_username.pack(fill="x", padx=28, pady=(0, 16))
+
+        self.crear_label(editor, "Contraseña", 12, "bold").pack(anchor="w", padx=28, pady=(0, 4))
+        password_row = ctk.CTkFrame(editor, fg_color="transparent")
+        password_row.pack(fill="x", padx=28, pady=(0, 8))
+        self.edit_password = ctk.CTkEntry(password_row, height=42, corner_radius=8, fg_color=COLORS["panel_light"], border_color=COLORS["border"], show="•")
+        self.edit_password.insert(0, cuenta["password"])
+        self.edit_password.pack(side="left", fill="x", expand=True)
+        self.edit_password_visible = False
+        ctk.CTkButton(password_row, text="👁", width=42, height=42, command=self.alternar_password_edicion, fg_color=COLORS["panel_light"], hover_color=COLORS["border"]).pack(side="left", padx=(8, 0))
+
+        aviso = ctk.CTkFrame(editor, fg_color="#2A2115", corner_radius=8)
+        aviso.pack(fill="x", padx=28, pady=(10, 22))
+        self.crear_label(aviso, "Aviso de seguridad", 12, "bold", COLORS["warning"]).pack(anchor="w", padx=14, pady=(12, 3))
+        ctk.CTkLabel(aviso, text="Cambiar la contraseña actualizará la credencial guardada. Asegúrate de conocer la nueva contraseña antes de guardar.", text_color="#E8D5B7", font=("Segoe UI", 12), wraplength=700, justify="left").pack(anchor="w", padx=14, pady=(0, 12))
+
+        self.lbl_edicion = self.crear_label(editor, "", 12, color=COLORS["danger"])
+        self.lbl_edicion.pack(anchor="w", padx=28, pady=(0, 8))
+        acciones = ctk.CTkFrame(editor, fg_color="transparent")
+        acciones.pack(fill="x", padx=28, pady=(0, 26))
+        ctk.CTkButton(acciones, text="Guardar cambios", command=lambda: self.guardar_edicion_cuenta(cuenta), height=42, width=160, fg_color=COLORS["accent"], hover_color=COLORS["accent_hover"], text_color="#07121B").pack(side="left")
+        ctk.CTkButton(acciones, text="Cancelar", command=self.mostrar_vista_boveda, height=42, width=110, fg_color=COLORS["panel_light"], hover_color=COLORS["border"]).pack(side="left", padx=10)
+
+    def alternar_password_edicion(self):
+        """Toggles password visibility only inside the editor."""
+        self.edit_password_visible = not self.edit_password_visible
+        self.edit_password.configure(show="" if self.edit_password_visible else "•")
+
+    def guardar_edicion_cuenta(self, cuenta: dict):
+        """Validates and persists all edited account fields."""
+        sitio = self.edit_site.get().strip()
+        usuario = self.edit_username.get().strip()
+        password = self.edit_password.get()
+        if not sitio or not usuario or not password:
+            self.lbl_edicion.configure(text="Completa el sitio, usuario y contraseña antes de guardar.")
             return
-
-        nuevo_usuario = ctk.CTkInputDialog(
-            text=f"Usuario o email:\n(deja el valor actual: {cuenta['username']})",
-            title="Editar cuenta",
-        ).get_input()
-        if nuevo_usuario is None:
-            return
-
-        nuevo_sitio = nuevo_sitio.strip() or cuenta["site"]
-        nuevo_usuario = nuevo_usuario.strip() or cuenta["username"]
-
         try:
-            self.app_core.update_account(cuenta["id"], nuevo_sitio, nuevo_usuario)
-            self.refrescar_lista_cuentas()
-            self.lbl_matematica.configure(text="Cuenta actualizada.", text_color="#4CAF50")
+            self.app_core.update_account(cuenta["id"], sitio, usuario, password)
+            self.mostrar_vista_boveda()
         except ValueError as error:
-            self.lbl_matematica.configure(text=f"Error: {error}", text_color="red")
+            self.lbl_edicion.configure(text=str(error))
 
     def borrar_cuenta(self, account_id: str):
         """Confirms and deletes an account from the vault."""
@@ -418,17 +672,18 @@ class GestorUI(ctk.CTk):
 
         try:
             self.app_core.delete_account(account_id)
-            self.refrescar_lista_cuentas()
-            self.lbl_matematica.configure(text="Cuenta borrada.", text_color="#4CAF50")
+            self.mostrar_vista_boveda()
         except ValueError as error:
-            self.lbl_matematica.configure(text=f"Error: {error}", text_color="red")
+            self.title(f"Vaultline · Error: {error}")
 
     def copiar_al_portapapeles(self, texto_a_copiar: str):
         """Copia el texto al portapapeles sin borrarlo automáticamente."""
         self.clipboard_clear()
         self.clipboard_append(texto_a_copiar)
         self.update_idletasks()
-        self.lbl_matematica.configure(text="¡Clave copiada!", text_color="#4CAF50")
+        titulo_anterior = self.title()
+        self.title("Vaultline · Contraseña copiada")
+        self.after(1800, lambda: self.title(titulo_anterior) if self.winfo_exists() else None)
             
 if __name__ == "__main__":
     app = GestorUI()

@@ -45,6 +45,8 @@ class PasswordManagerApp:
             # Guardamos la bóveda vacía inmediatamente para establecer la contraseña
             self._save_vault()
 
+        self.vault_data.setdefault("settings", {})
+
 
     def _save_vault(self):
         """Encrypts the current in-memory state and writes it to disk."""
@@ -57,6 +59,27 @@ class PasswordManagerApp:
         # 3. Save the result to disk
         self.storage.save(encrypted_data)
         print("[SUCCESS] Bóveda encriptada y guardada en el disco.")
+
+    def get_setting(self, name: str, default=None):
+        """Returns a persisted vault setting or its default value."""
+        return self.vault_data.get("settings", {}).get(name, default)
+
+    def save_setting(self, name: str, value) -> None:
+        """Persists one setting inside the encrypted vault."""
+        self.vault_data.setdefault("settings", {})[name] = value
+        self._save_vault()
+
+    def change_master_password(self, new_password: str) -> None:
+        """Re-encrypts the current vault with a new master password."""
+        if len(new_password) < 8:
+            raise ValueError("La nueva contraseña debe tener al menos 8 caracteres.")
+        previous_password = self.master_password
+        self.master_password = new_password
+        try:
+            self._save_vault()
+        except Exception:
+            self.master_password = previous_password
+            raise
 
 
     # ==========================================
@@ -100,12 +123,14 @@ class PasswordManagerApp:
             print(f"- Sitio: {acc['site']} | Usuario: {acc['username']} | Clave: {acc['password']}")
         print("-----------------------\n")
 
-    def update_account(self, account_id: str, site: str, username: str) -> None:
-        """Updates the identifying data of an account and persists the vault."""
+    def update_account(self, account_id: str, site: str, username: str, password: str = None) -> None:
+        """Updates account data and persists the vault."""
         for account in self.vault_data.get("accounts", []):
             if account.get("id") == account_id:
                 account["site"] = site
                 account["username"] = username
+                if password is not None:
+                    account["password"] = password
                 self._save_vault()
                 return
 
