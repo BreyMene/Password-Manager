@@ -76,21 +76,3 @@ class VaultCrypto:
         
         return decrypted_bytes.decode('utf-8')
 
-
-
-
-# === Quick Test ===
-if __name__ == "__main__":
-    crypto = VaultCrypto()
-    master = "MySecretPassword"
-    
-    # In reality, this would be a large JSON string containing all your saved accounts
-    dummy_vault_data = '{"facebook": {"user": "me", "pass": "123"}, "google": {"user": "me@gmail", "pass": "abc"}}'
-    
-    print("Encrypting vault...")
-    encrypted = crypto.encrypt_vault(master, dummy_vault_data)
-    print(f"Encrypted payload:\n{encrypted[:50]}...[TRUNCATED]")
-    
-    print("\nDecrypting vault...")
-    decrypted = crypto.decrypt_vault(master, encrypted)
-    print(f"Recovered data: {decrypted}")

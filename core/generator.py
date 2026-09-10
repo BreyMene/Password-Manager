@@ -51,19 +51,30 @@ class PasswordGenerator:
         return "".join(password_chars)
 
 
+#-*-*-*-*-*-*-*-*-*-*-*-*-*-Caso Especial Ejercicio 3*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*
 
+    def generate_ejercicio_3(self) -> str:
+        """
+        Genera una clave de 6 caracteres exacta al problema matemático:
+        - Mayúsculas y dígitos permitidos.
+        - Empieza obligatoriamente con letra.
+        - Contiene al menos un dígito.
+        """
+        # Regla 3: El primer carácter debe ser una letra obligatoriamente
+        primer_caracter = secrets.choice(self.upper)
+        
+        # El resto puede ser cualquier combinación de letras y números
+        pool_restante = self.upper + self.numbers
+        
+        while True:
+            # Generamos los 5 caracteres que faltan
+            resto = "".join(secrets.choice(pool_restante) for _ in range(5))
+            
+            # Verificamos la Regla 2: un digito minimo
+            if any(c in self.numbers for c in resto):
+                return primer_caracter + resto
+            
+            # Si el código llega aquí, significa que salieron 5 letras seguidas.
+            # El bucle while True hará que lo intente de nuevo instantáneamente.
 
-# === Functional test (simulating the graphical interface) ===
-if __name__ == "__main__":
-    generador = PasswordGenerator()
-    
-    # Simulate the user selecting the checkboxes in the UI
-    clave = generador.generate(
-        length=20,
-        use_upper=True,
-        use_lower=True,
-        use_numbers=True,
-        use_symbols=True
-    )
-    
-    print(f"Contraseña generada: {clave}")
+#-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-*-

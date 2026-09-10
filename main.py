@@ -17,7 +17,7 @@ class PasswordManagerApp:
         
         # 1. Initialize modules
         self.crypto = VaultCrypto()
-        self.storage = VaultStorage("my_passwords.vault")
+        self.storage = VaultStorage("passwords.vault")
         self.generator = PasswordGenerator()
         
         # 2. Internal state (The vault in RAM, in plain text)
@@ -32,18 +32,19 @@ class PasswordManagerApp:
             print("[INFO] Bóveda existente encontrada. Intentando descifrar...")
             try:
                 encrypted_data = self.storage.load()
-                # Unpack and decrypt the vault using the provided master password
+                # Desciframos usando la contraseña maestra
                 decrypted_json_str = self.crypto.decrypt_vault(self.master_password, encrypted_data)
-                # Load the decrypted JSON string into the in-memory vault_data
+                # Cargamos el JSON de texto plano a nuestro diccionario en memoria
                 self.vault_data = json.loads(decrypted_json_str)
                 print("[SUCCESS] Bóveda desbloqueada con éxito.")
             except Exception as e:
-                # If this fails, Argon2 or AES will raise an error.
-                print(f"[ERROR] Falló al abrir la bóveda. ¿Contraseña incorrecta? Detalles: {e}")
-                # Stop the application to prevent further access
-                raise SystemExit("Cerrando aplicación por seguridad.")
+                # EN LUGAR DE CERRAR LA APP, LANZAMOS UN ERROR CAPTURABLE
+                raise ValueError("Contraseña incorrecta. Inténtalo de nuevo.")
         else:
-            print("[INFO] No se encontró una bóveda. Se creará una nueva al guardar.")
+            print("[INFO] Primera vez. Creando bóveda nueva con la contraseña ingresada.")
+            # Guardamos la bóveda vacía inmediatamente para establecer la contraseña
+            self._save_vault()
+
 
     def _save_vault(self):
         """Encrypts the current in-memory state and writes it to disk."""
@@ -62,15 +63,15 @@ class PasswordManagerApp:
     # --- Public API (Called by the UI) ---
     # ==========================================
 
-    def add_account(self, site: str, username: str, password_length: int = 16):
+    def add_account(self, site: str, username: str, password_length: int = 16, upper: bool = True, lower: bool = True, number: bool = True, symbol: bool = True):
         """Generates a secure password and adds the account to the vault."""
         # 1. Generate the secure password
         new_password = self.generator.generate(
             length=password_length,
-            use_upper=True,
-            use_lower=True,
-            use_numbers=True,
-            use_symbols=True
+            use_upper=upper,
+            use_lower=lower,
+            use_numbers=number,
+            use_symbols=symbol
         )
         
         # 2. Add the account to the in-memory dictionary
@@ -99,25 +100,25 @@ class PasswordManagerApp:
             print(f"- Sitio: {acc['site']} | Usuario: {acc['username']} | Clave: {acc['password']}")
         print("-----------------------\n")
 
+    def update_account(self, account_id: str, site: str, username: str) -> None:
+        """Updates the identifying data of an account and persists the vault."""
+        for account in self.vault_data.get("accounts", []):
+            if account.get("id") == account_id:
+                account["site"] = site
+                account["username"] = username
+                self._save_vault()
+                return
 
-# === Usage simulation (as if it were the UI) ===
-if __name__ == "__main__":
-    # 1. The user opens the app and enters the master password at login
-    MASTER_PASSWORD = "MiClaveSuperFuerte_2026!"
-    
-    print("--- Iniciando Gestor de Contraseñas ---")
-    app = PasswordManagerApp(MASTER_PASSWORD)
-    
-    # 2. The user clicks the "Add Account" button in the interface
-    print("\n[Simulando Interfaz: Usuario añade GitHub]")
-    app.add_account("github.com", "dev_user", password_length=20)
-    
-    # 3. The user adds another account
-    print("\n[Simulando Interfaz: Usuario añade Reddit]")
-    app.add_account("reddit.com", "anon123", password_length=14)
-    
-    # 4. The user wants to view all passwords
-    print("\n[Simulando Interfaz: Usuario abre la lista de cuentas]")
-    app.list_accounts()
-    
-    print("--- Sesión Finalizada ---")
+        raise ValueError("La cuenta seleccionada ya no existe.")
+
+    def delete_account(self, account_id: str) -> None:
+        """Deletes an account by id and persists the vault."""
+        accounts = self.vault_data.get("accounts", [])
+        remaining_accounts = [account for account in accounts if account.get("id") != account_id]
+
+        if len(remaining_accounts) == len(accounts):
+            raise ValueError("La cuenta seleccionada ya no existe.")
+
+        self.vault_data["accounts"] = remaining_accounts
+        self._save_vault()
+
