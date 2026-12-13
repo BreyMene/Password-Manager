@@ -308,7 +308,9 @@ class GestorUI(ctk.CTk):
         self.btn_guardar.pack(fill="x", padx=22, pady=(0, 18))
         self.crear_label(ayuda, "COMBINACIONES POSIBLES", 10, "bold", COLORS["muted"]).pack(anchor="w", padx=22, pady=(0, 5))
         self.lbl_combinaciones_panel = ctk.CTkLabel(ayuda, text="Calculando...", text_color=COLORS["accent"], font=("Segoe UI", 16, "bold"), wraplength=195, justify="left")
-        self.lbl_combinaciones_panel.pack(anchor="w", padx=22, pady=(0, 18))
+        self.lbl_combinaciones_panel.pack(anchor="w", padx=22, pady=(0, 8))
+        self.lbl_formula_ejercicio_3 = ctk.CTkLabel(ayuda, text="", text_color=COLORS["muted"], font=("Segoe UI", 11), wraplength=195, justify="left")
+        self.lbl_formula_ejercicio_3.pack(anchor="w", padx=22, pady=(0, 18))
         ctk.CTkFrame(ayuda, height=1, fg_color=COLORS["border"]).pack(fill="x", padx=22, pady=(0, 18))
         self.crear_label(ayuda, "EJERCICIO 3", 10, "bold", COLORS["warning"]).pack(anchor="w", padx=22, pady=(0, 10))
         ctk.CTkLabel(ayuda, text="Genera una clave especial de 6 caracteres con una letra inicial y al menos un número.", text_color=COLORS["text"], font=("Segoe UI", 13), wraplength=195, justify="left").pack(anchor="w", padx=22, pady=5, fill="x")
@@ -318,6 +320,15 @@ class GestorUI(ctk.CTk):
         ctk.CTkFrame(ayuda, height=1, fg_color=COLORS["border"]).pack(fill="x", padx=22, pady=8)
         self.actualizar_combinaciones()
         self.actualizar_estado_generador()
+
+    def obtener_total_ejercicio_3(self):
+        """Devuelve el total exacto de combinaciones válidas para el Ejercicio 3."""
+        if self.app_core is not None:
+            try:
+                return self.app_core.generator.contar_combinaciones_ejercicio_3()
+            except Exception:
+                pass
+        return 26 * (36 ** 5 - 26 ** 5)
 
     def activar_modo_especial(self):
         """Activa el modo del ejercicio 3 y bloquea las opciones normales."""
@@ -337,7 +348,12 @@ class GestorUI(ctk.CTk):
             text="Modo Ejercicio 3 activo. Completa sitio y usuario para guardar.",
             text_color=COLORS["warning"],
         )
-        self.lbl_combinaciones_panel.configure(text="1.263.204.800", text_color=COLORS["warning"])
+        total_ejercicio_3 = self.obtener_total_ejercicio_3()
+        self.lbl_combinaciones_panel.configure(text=formatear_combinaciones(total_ejercicio_3), text_color=COLORS["warning"])
+        self.lbl_formula_ejercicio_3.configure(
+            text=f"26 × (36^5 − 26^5) = {formatear_combinaciones(total_ejercicio_3)}",
+            text_color=COLORS["warning"],
+        )
         self.actualizar_estado_generador()
 
     def ejecutar_generacion(self):
@@ -361,6 +377,7 @@ class GestorUI(ctk.CTk):
             hover_color="#C8893E",
             text_color="#20150A",
         )
+        self.lbl_formula_ejercicio_3.configure(text="")
         self.actualizar_combinaciones()
         self.actualizar_estado_generador()
 
